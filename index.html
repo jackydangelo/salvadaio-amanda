@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Il salvadanaio di Amanda</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fdf8f3;
+    --ink: #3b3550;
+    --ink-soft: #7a7390;
+    --lilac: #d9cffa;
+    --peach: #ffd9c7;
+    --mint: #cdeedd;
+    --sky: #cfe6fb;
+    --display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+    --body: "DM Sans", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--body);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    overflow-x: hidden;
+  }
+  main { position: relative; width: min(100%, 560px); text-align: center; display: grid; gap: 28px; justify-items: center; }
+  h1 { font-family: var(--display); font-weight: 800; font-size: clamp(1.9rem, 6vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em; }
+  .lead { color: var(--ink-soft); font-size: 1.05rem; max-width: 34ch; line-height: 1.5; }
+
+  .pebble {
+    position: relative;
+    width: min(100%, 420px);
+    padding: 56px 28px 52px;
+    background: var(--lilac);
+    border-radius: 58% 42% 55% 45% / 48% 56% 44% 52%;
+    display: grid; gap: 6px; justify-items: center;
+  }
+  .pebble::before, .pebble::after { content: ""; position: absolute; z-index: -1; border-radius: 50%; }
+  .pebble::before { width: 120px; height: 120px; background: var(--peach); top: -26px; left: -30px; }
+  .pebble::after  { width: 90px; height: 90px; background: var(--mint); bottom: -22px; right: -18px; }
+  .dot-sky { position: absolute; z-index: -1; width: 54px; height: 54px; background: var(--sky); border-radius: 50%; top: 40%; right: -34px; }
+  .label { font-weight: 500; color: var(--ink-soft); }
+  .amount { font-family: var(--display); font-weight: 800; font-size: clamp(2.8rem, 13vw, 4.6rem); letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .amount.loading { opacity: .4; }
+  .note { color: var(--ink-soft); font-size: .98rem; max-width: 36ch; line-height: 1.5; }
+  .error { color: #9a4a4a; background: #fde4e4; padding: 14px 18px; border-radius: 16px; font-size: .95rem; line-height: 1.45; }
+  footer { color: var(--ink-soft); font-size: .9rem; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Il salvadanaio di Amanda</h1>
+  <p class="lead">Un pezzettino alla volta, il tempo fa il resto.</p>
+
+  <section class="pebble" aria-live="polite">
+    <span class="dot-sky"></span>
+    <span class="label">Ad oggi hai da parte</span>
+    <span class="amount loading" id="amount">…</span>
+  </section>
+
+  <p class="note" id="note">Sto contando i soldini…</p>
+  <footer>Fatto con affetto da jacky &amp; cami 💛</footer>
+</main>
+
+<script>
+
+  const CONFIG = {
+    sheetId: "1-jsbQZbBtS2KYkYaGotZ9XSnRCQ8u6VRyNEzAKMRFZA",   // la parte tra /d/ e /edit nell'URL del foglio
+    foglio: "",                    // nome del tab (lascia vuoto per il primo)
+    cella: "A1"                    // cella che contiene il valore del PAC
+  };
+
+
+  const $amount = document.getElementById("amount");
+  const $note = document.getElementById("note");
+  const eur = new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" });
+
+  function countUp(target) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { $amount.textContent = eur.format(target); return; }
+    const start = performance.now(), dur = 1400;
+    (function frame(now) {
+      const t = Math.min((now - start) / dur, 1);
+      $amount.textContent = eur.format(target * (1 - Math.pow(1 - t, 3)));
+      if (t < 1) requestAnimationFrame(frame);
+    })(start);
+  }
+
+  async function load() {
+    const params = new URLSearchParams({ tqx: "out:json", range: CONFIG.cella });
+    if (CONFIG.foglio) params.set("sheet", CONFIG.foglio);
+    const url = `https://docs.google.com/spreadsheets/d/${CONFIG.sheetId}/gviz/tq?${params}`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const text = await res.text();
+      const json = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+      const value = json.table.rows[0].c[0].v;
+      if (typeof value !== "number") throw new Error("La cella non contiene un numero");
+      $amount.classList.remove("loading");
+      countUp(value);
+      $note.textContent = "Ogni tanto ne arriva un po'. Intanto cresce, senza fare rumore.";
+    } catch (e) {
+      console.error(e);
+      $amount.textContent = "—";
+      $note.outerHTML = '<p class="error">Non riesco a leggere il foglio. Controlla che sia condiviso con “chiunque abbia il link può visualizzare”, che l’ID sia giusto e che la cella contenga un numero.</p>';
+    }
+  }
+  load();
+</script>
+</body>
+</html>
